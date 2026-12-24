@@ -60,6 +60,7 @@ export function CourtesyGiftCardPage({ onExit }: CourtesyGiftCardPageProps) {
   const destinatarioRef = useRef<HTMLInputElement>(null);
   const dedicatoriaRef = useRef<HTMLTextAreaElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const redeemUrl =
     typeof window !== 'undefined'
@@ -115,43 +116,61 @@ export function CourtesyGiftCardPage({ onExit }: CourtesyGiftCardPageProps) {
     setServerError(null);
     setSubmitting(true);
 
-    const codigoRegalo = generateGiftCardCode();
-    const pngBase64 = await generateGiftCardPngBase64({
-      destinatario: values.destinatario,
-      remitente: values.remitente,
-      dedicatoria: values.dedicatoria,
-      codigoRegalo,
-      tema: 'hueso',
-    });
+    try {
+      const codigoRegalo = generateGiftCardCode();
+      const wantsEmail = values.email.trim().length > 0;
+      const pngBase64 = wantsEmail
+        ? await generateGiftCardPngBase64({
+            destinatario: values.destinatario,
+            remitente: values.remitente,
+            dedicatoria: values.dedicatoria,
+            codigoRegalo,
+            tema: 'hueso',
+          })
+        : undefined;
 
-    const result = await createCourtesyGiftCard(values, {
-      codigoRegalo,
-      pngBase64,
-      linkCanje: redeemUrl,
-    });
+      const result = await createCourtesyGiftCard(values, {
+        codigoRegalo,
+        pngBase64,
+        linkCanje: redeemUrl,
+      });
 
-    if (!result.ok) {
+      if (!result.ok) {
+        setServerError(result.message);
+        return;
+      }
+
+      let renderedPreview: string | null = null;
+      try {
+        renderedPreview = await renderGiftCardPngDataUrl(
+          {
+            destinatario: result.destinatario,
+            remitente: result.remitente,
+            dedicatoria: result.dedicatoria,
+            codigoRegalo: result.codigoRegalo,
+            tema: 'hueso',
+          },
+          900
+        );
+      } catch {
+        renderedPreview = null;
+      }
+
+      setPreviewUrl(renderedPreview);
+      setCreated(result);
+      setCopiedWhatsApp(false);
+      setCopiedCode(false);
+
+      window.setTimeout(() => {
+        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    } catch {
+      setServerError(
+        'Ocurrió un inconveniente inesperado al crear la cortesía. Volvé a intentar en unos segundos.'
+      );
+    } finally {
       setSubmitting(false);
-      setServerError(result.message);
-      return;
     }
-
-    const renderedPreview = await renderGiftCardPngDataUrl(
-      {
-        destinatario: result.destinatario,
-        remitente: result.remitente,
-        dedicatoria: result.dedicatoria,
-        codigoRegalo: result.codigoRegalo,
-        tema: 'hueso',
-      },
-      900
-    );
-
-    setSubmitting(false);
-    setPreviewUrl(renderedPreview);
-    setCreated(result);
-    setCopiedWhatsApp(false);
-    setCopiedCode(false);
   };
 
   const handleCreateAnother = () => {
@@ -499,11 +518,18 @@ export function CourtesyGiftCardPage({ onExit }: CourtesyGiftCardPageProps) {
                     : 'Crear Gift Card de cortesía'}
                 </span>
               </button>
+
+              {created && (
+                <p className="text-xs font-medium text-[#B34714]">
+                  ¡Listo! Gift Card {created.codigoRegalo} generada — podés verla y descargarla en
+                  la tarjeta de resultado.
+                </p>
+              )}
             </form>
           </div>
 
           {/* Columna derecha: Resultado listo para entregar o guía breve */}
-          <div className="lg:col-span-6">
+          <div ref={resultRef} className="lg:col-span-6 scroll-mt-20">
             {created ? (
               <div
                 role="status"

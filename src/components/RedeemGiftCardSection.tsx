@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, Copy, Gift, Link2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Gift } from 'lucide-react';
 import {
   type GiftCardRedeemErrors,
   type GiftCardRedeemResult,
   type GiftCardRedeemValues,
-  buildGiftCardRedeemUrl,
   hasGiftCardRedeemErrors,
   redeemGiftCard,
   validateGiftCardRedemption,
@@ -18,15 +17,9 @@ export function RedeemGiftCardSection() {
   const [redeemErrors, setRedeemErrors] = useState<GiftCardRedeemErrors>({});
   const [redeeming, setRedeeming] = useState(false);
   const [redeemResult, setRedeemResult] = useState<GiftCardRedeemResult | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const redeemCodeRef = useRef<HTMLInputElement>(null);
   const redeemEmailRef = useRef<HTMLInputElement>(null);
-
-  const shareableUrl =
-    typeof window !== 'undefined'
-      ? buildGiftCardRedeemUrl(window.location.origin, window.location.pathname)
-      : '#tengo-gift-card';
 
   const handleRedeemFieldChange = <K extends keyof GiftCardRedeemValues>(
     field: K,
@@ -38,18 +31,6 @@ export function RedeemGiftCardSection() {
     }
     if (redeemResult) {
       setRedeemResult(null);
-    }
-  };
-
-  const handleCopyLink = async () => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareableUrl);
-      }
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      setCopiedLink(false);
     }
   };
 
@@ -81,60 +62,22 @@ export function RedeemGiftCardSection() {
       <span id="canjear" className="scroll-mt-20" aria-hidden="true" />
       <div className="mx-auto max-w-6xl px-6 lg:px-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start text-left">
-          {/* Columna izquierda: título claro + enlace directo para compartir */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="space-y-3">
-              <p className="text-xs font-semibold tracking-wide text-[#B34714]">
-                Canje automático · 24 hs
-              </p>
-              <h2
-                id="redeem-giftcard-heading"
-                className="text-2xl sm:text-3xl font-semibold leading-snug tracking-tight text-[#2B2B2B] text-balance"
-              >
-                Tengo una Gift Card
-              </h2>
-              <p className="text-base leading-[1.75] text-[#4A4845]">
-                Si recibiste una Gift Card de <em>Palabra contra Palabra</em>, ingresá el
-                código único que figura en tu tarjeta y tu correo electrónico. El libro
-                completo en PDF te llega al instante.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-[#E5E2DA] bg-white p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#2B2B2B]">
-                <Link2 className="h-3.5 w-3.5 text-[#C5521B] shrink-0" aria-hidden="true" />
-                <span>Link directo para pedir el PDF</span>
-              </div>
-              <p className="text-xs leading-relaxed text-[#5C5A56]">
-                Si regalaste el libro, podés compartir este enlace junto con la tarjeta PNG
-                para que el agasajado entre directo acá a descargar su copia:
-              </p>
-              <div className="flex items-center gap-2">
-                <a
-                  href="#tengo-gift-card"
-                  className="min-w-0 flex-1 truncate rounded border border-[#E5E2DA] bg-[#FAF9F7] px-3 py-2 text-xs font-medium text-[#2B2B2B] hover:border-[#CFCBC2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DE6429]"
-                >
-                  {shareableUrl}
-                </a>
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-md border border-[#DCD6C8] bg-white px-3 py-1.5 text-xs font-medium text-[#2B2B2B] whitespace-nowrap transition-colors duration-150 hover:border-[#BEB7A8] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DE6429]"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[#C5521B]" aria-hidden="true" />
-                      <span>Copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-[#C5521B]" aria-hidden="true" />
-                      <span>Copiar link</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
+          {/* Columna izquierda: título claro para quien recibió el regalo */}
+          <div className="lg:col-span-5 space-y-3">
+            <p className="text-xs font-semibold tracking-wide text-[#B34714]">
+              Canje automático · 24 hs
+            </p>
+            <h2
+              id="redeem-giftcard-heading"
+              className="text-2xl sm:text-3xl font-semibold leading-snug tracking-tight text-[#2B2B2B] text-balance"
+            >
+              Tengo una Gift Card
+            </h2>
+            <p className="text-base leading-[1.75] text-[#4A4845]">
+              Si recibiste una Gift Card de <em>Palabra contra Palabra</em>, ingresá el
+              código único que figura en tu tarjeta y tu correo electrónico. El libro
+              completo en PDF te llega al instante.
+            </p>
           </div>
 
           {/* Columna derecha: formulario de canje automático */}
