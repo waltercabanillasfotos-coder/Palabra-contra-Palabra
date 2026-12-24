@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-canvas: #F7F6F3;
+  --color-ink: #2B2B2B;
+  --color-ink-muted: #5C5A56;
+  --color-accent: #DE6429;
+  --color-accent-strong: #C5521B;
+  --color-amber-warm: #F5A623;
+  --color-hairline: #E5E2DA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F7F6F3;
+    color: #2B2B2B;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    background-color: #F7F6F3;
+    color: #2B2B2B;
+    text-align: left;
+  }
+
+  ::selection {
+    background-color: rgba(222, 100, 41, 0.18);
+    color: #2B2B2B;
+  }
+}

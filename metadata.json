@@ -1,0 +1,6 @@
+{
+  "name": "Palabra contra Palabra — Walter Cabanillas",
+  "description": "Landing page editorial de venta directa para la 3.ª edición digital (2026) del libro Palabra contra Palabra de Walter Cabanillas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
