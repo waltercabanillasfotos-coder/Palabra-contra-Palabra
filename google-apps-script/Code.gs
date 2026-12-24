@@ -96,6 +96,11 @@ function doPost(e) {
       );
     }
 
+    // 1b. Emisión privada de Gift Card de cortesía (protegida con clave de autor en Script Properties)
+    if (data && data.action === 'crear_cortesia') {
+      return respuestaJson(crearGiftCardCortesia(data));
+    }
+
     // 2. Webhook opcional de Mercado Pago
     if (data && (data.type === 'payment' || data.topic === 'payment') && data.data && data.data.id) {
       procesarWebhookMercadoPago(String(data.data.id));
@@ -584,6 +589,147 @@ function obtenerBytesPngGiftCard(codigoRegalo, pngRef) {
   }
 
   return null;
+}
+
+function crearGiftCardCortesia(data) {
+  const claveConfigurada = String(
+    PropertiesService.getScriptProperties().getProperty('CLAVE_CORTESIA') || ''
+  ).trim();
+
+  if (!claveConfigurada) {
+    return {
+      ok: false,
+      error:
+        'Todavía no configuraste tu clave de autor (CLAVE_CORTESIA) en Configuración del proyecto → Propiedades de la secuencia de comandos en Apps Script.',
+    };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const intentosFallidos = Number(cache.get('cortesia_intentos_fallidos') || '0');
+  if (intentosFallidos >= 5) {
+    return {
+      ok: false,
+      error: 'Demasiados intentos con clave incorrecta. Esperá 10 minutos y volvé a intentar.',
+    };
+  }
+
+  const claveRecibida = String((data && data.claveAutor) || '').trim();
+  if (!claveRecibida || !compararClaveConstante(claveRecibida, claveConfigurada)) {
+    cache.put('cortesia_intentos_fallidos', String(intentosFallidos + 1), 600);
+    return {
+      ok: false,
+      error: 'La clave de autor no coincide. Revisala e intentá nuevamente.',
+    };
+  }
+
+  cache.remove('cortesia_intentos_fallidos');
+
+  const nombre = String((data && data.nombre) || '').trim() || CONFIG.SENDER_NAME;
+  const destinatario = String((data && data.destinatario) || '').trim();
+  const dedicatoria = String((data && data.dedicatoria) || '').trim();
+  const email = String((data && data.email) || '').trim().toLowerCase();
+  const linkCanje = String((data && data.linkCanje) || '').trim();
+
+  if (!destinatario || destinatario.length < 2) {
+    return { ok: false, error: 'Ingresá el nombre de tu amigo o agasajado.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  try {
+    const sheet = obtenerHojaPedidos();
+    const codigoSolicitado = String((data && data.codigoRegalo) || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '');
+    const codigoRegalo = generarCodigoRegaloUnico(sheet, codigoSolicitado);
+
+    let estadoPng = 'Cortesía sin PNG';
+    if (data && data.pngBase64) {
+      estadoPng = guardarPngGiftCardEnPlanilla(String(data.pngBase64), codigoRegalo);
+    }
+
+    const nextRow = sheet.getLastRow() + 1;
+    sheet.getRange(nextRow, 1, 1, 18).setValues([
+      [
+        new Date(),
+        nombre,
+        '',
+        email,
+        'AR',
+        true,
+        email ? 'Pendiente de envío' : 'Cortesía lista',
+        email ? '' : new Date(),
+        'Cortesía autor',
+        'Gift Card',
+        destinatario,
+        dedicatoria,
+        codigoRegalo,
+        'Disponible',
+        '',
+        '',
+        estadoPng,
+        linkCanje,
+      ],
+    ]);
+    sheet.getRange(nextRow, COL.PAGO_CONFIRMADO).insertCheckboxes();
+    sheet.getRange(nextRow, COL.PAGO_CONFIRMADO).setValue(true);
+
+    let emailEnviado = false;
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      enviarGiftCardParaFila(sheet, nextRow, 'Cortesía autor');
+      emailEnviado = true;
+    }
+
+    return {
+      ok: true,
+      row: nextRow,
+      codigoRegalo: codigoRegalo,
+      emailEnviado: emailEnviado,
+      message:
+        'Código ' +
+        codigoRegalo +
+        ' activado en tu planilla como Cortesía autor (válido para un solo uso).',
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function compararClaveConstante(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  const maxLen = Math.max(strA.length, strB.length);
+  let diff = strA.length ^ strB.length;
+  for (let i = 0; i < maxLen; i++) {
+    const codeA = i < strA.length ? strA.charCodeAt(i) : 0;
+    const codeB = i < strB.length ? strB.charCodeAt(i) : 0;
+    diff |= codeA ^ codeB;
+  }
+  return diff === 0;
+}
+
+function generarCodigoRegaloUnico(sheet, preferido) {
+  const existentes = {};
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const colCodes = sheet.getRange(2, COL.CODIGO_REGALO, lastRow - 1, 1).getValues();
+    for (let i = 0; i < colCodes.length; i++) {
+      const code = String(colCodes[i][0] || '').trim().toUpperCase();
+      if (code) existentes[code] = true;
+    }
+  }
+
+  if (preferido && /^PCP-[A-Z0-9]{4,8}$/.test(preferido) && !existentes[preferido]) {
+    return preferido;
+  }
+
+  for (let intento = 0; intento < 30; intento++) {
+    const candidato = generarCodigoRegalo();
+    if (!existentes[candidato]) return candidato;
+  }
+  return generarCodigoRegalo();
 }
 
 function generarCodigoRegalo() {

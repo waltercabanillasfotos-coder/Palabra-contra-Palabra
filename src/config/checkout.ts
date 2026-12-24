@@ -12,7 +12,8 @@ export const CHECKOUT_CONFIG = {
     heroMobile: '/assets/aistudio/Maquetacio_n_de_portada_de_libro_bbb8ebc8.jpg_07098134_8768fa2f.jpg',
     interiorSpread: '/assets/aistudio/Maquetacio_n_de_portada_de_libro_b01a5c83.jpg_ca81582f_af162d0b.jpg',
     standingBook: '/assets/aistudio/Maqueta_del_libro_parado_c237a52f_6d9b8535.jpg',
-    giftCardBg: '/assets/aistudio/Imagen_con_mon_o_bokeh_61a47ac8_39c304a5.jpg',
+    giftCardBg:
+      '/assets/aistudio/Sin_ti_tulo_-_24_de_diciembre_de_2026_a_las_08.52.49-2_5b736e87.png',
     giftPromoDesktop:
       '/assets/aistudio/Sin_ti_tulo_-_24_de_diciembre_de_2026_a_las_08.52.49-4_efdd3795.png',
     giftPromoMobile:

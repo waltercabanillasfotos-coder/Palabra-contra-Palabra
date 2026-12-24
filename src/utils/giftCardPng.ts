@@ -1,5 +1,4 @@
 import { CHECKOUT_CONFIG } from '../config/checkout';
-import { BOOK_METADATA } from '../data/bookData';
 import type { GiftCardTheme } from './giftCard';
 
 export interface GiftCardPngOptions {
@@ -10,10 +9,17 @@ export interface GiftCardPngOptions {
   tema: GiftCardTheme;
 }
 
+const TEMPLATE_WIDTH = 1350;
+const TEMPLATE_HEIGHT = 1080;
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    if (/^https?:\/\//i.test(src) && typeof window !== 'undefined' && !src.startsWith(window.location.origin)) {
+    if (
+      /^https?:\/\//i.test(src) &&
+      typeof window !== 'undefined' &&
+      !src.startsWith(window.location.origin)
+    ) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => resolve(img);
@@ -52,25 +58,20 @@ function wrapLines(
   return lines;
 }
 
-function drawRoundedRect(
+function fitSingleLineText(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+  text: string,
+  maxWidth: number
+): string {
+  const clean = text.trim();
+  if (!clean) return '';
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
+
+  let truncated = clean;
+  while (truncated.length > 1 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+    truncated = truncated.slice(0, -1);
+  }
+  return `${truncated.trimEnd()}…`;
 }
 
 export function extractBase64FromPngDataUrl(
@@ -95,162 +96,71 @@ async function waitForFontsReady(): Promise<void> {
 
 export async function renderGiftCardPngDataUrl(
   options: GiftCardPngOptions,
-  targetWidth = 1200
+  targetWidth = TEMPLATE_WIDTH
 ): Promise<string | null> {
   if (typeof document === 'undefined') return null;
 
   await waitForFontsReady();
 
-  const width = 1200;
-  const height = 675;
-  const scale = targetWidth / width;
+  const scale = targetWidth / TEMPLATE_WIDTH;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  canvas.width = Math.round(TEMPLATE_WIDTH * scale);
+  canvas.height = Math.round(TEMPLATE_HEIGHT * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
   ctx.scale(scale, scale);
 
-  const isDark = options.tema === 'carbon';
-  const bg = isDark ? '#22211F' : '#FAF8F4';
-  const border = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(43, 43, 43, 0.14)';
-  const primaryText = isDark ? '#F7F6F3' : '#2B2B2B';
-  const mutedText = isDark ? '#D0CBC1' : '#4A4845';
-  const accent = isDark ? '#F5A623' : '#B34714';
-  const divider = isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(43, 43, 43, 0.14)';
+  // Fallback warm linen tone in case the template image fails to load
+  ctx.fillStyle = '#C9BFB0';
+  ctx.fillRect(0, 0, TEMPLATE_WIDTH, TEMPLATE_HEIGHT);
 
-  // Base fallback fill
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-
-  // Full-bleed photographic background (ribbon + bokeh + book on right)
-  const bgImg = await loadImage(CHECKOUT_CONFIG.media.giftCardBg);
-  if (bgImg) {
-    const imgRatio = bgImg.width / bgImg.height;
-    const canvasRatio = width / height;
-    let drawW = width;
-    let drawH = height;
-    let offsetX = 0;
-    let offsetY = 0;
-
-    if (imgRatio > canvasRatio) {
-      drawH = height;
-      drawW = height * imgRatio;
-      offsetX = (width - drawW) * 0.72;
-    } else {
-      drawW = width;
-      drawH = width / imgRatio;
-      offsetY = (height - drawH) * 0.5;
-    }
-    ctx.drawImage(bgImg, offsetX, offsetY, drawW, drawH);
+  const templateImg = await loadImage(CHECKOUT_CONFIG.media.giftCardBg);
+  if (templateImg) {
+    ctx.drawImage(templateImg, 0, 0, TEMPLATE_WIDTH, TEMPLATE_HEIGHT);
   }
 
-  // Smooth left-to-right editorial veil so text pops cleanly while the gift bow & book shine on the right
-  const scrim = ctx.createLinearGradient(0, 0, width, 0);
-  if (isDark) {
-    scrim.addColorStop(0, 'rgba(31, 30, 28, 0.95)');
-    scrim.addColorStop(0.55, 'rgba(31, 30, 28, 0.86)');
-    scrim.addColorStop(0.76, 'rgba(31, 30, 28, 0.48)');
-    scrim.addColorStop(1, 'rgba(31, 30, 28, 0.28)');
-  } else {
-    scrim.addColorStop(0, 'rgba(250, 248, 244, 0.96)');
-    scrim.addColorStop(0.54, 'rgba(250, 248, 244, 0.86)');
-    scrim.addColorStop(0.76, 'rgba(250, 248, 244, 0.30)');
-    scrim.addColorStop(1, 'rgba(250, 248, 244, 0.12)');
-  }
-  ctx.fillStyle = scrim;
-  ctx.fillRect(0, 0, width, height);
-
-  // Subtle inner editorial frame
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, 26, 26, width - 52, height - 52, 16);
-  ctx.stroke();
-
-  // Left editorial typography column (leaves right side clear for the ribboned book)
-  const leftX = 68;
-  const textMaxW = 600;
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = accent;
-  ctx.font = '600 18px Montserrat, system-ui, sans-serif';
-  ctx.fillText('Gift Card · Edición Digital A4', leftX, 108);
-
-  ctx.fillStyle = primaryText;
-  ctx.font = '600 44px Montserrat, system-ui, sans-serif';
-  ctx.fillText(BOOK_METADATA.title, leftX, 166);
-
-  ctx.fillStyle = mutedText;
-  ctx.font = '400 19px Montserrat, system-ui, sans-serif';
-  ctx.fillText(`${BOOK_METADATA.author} · ${BOOK_METADATA.edition}`, leftX, 202);
-
-  // Hairline divider
-  ctx.strokeStyle = divider;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(leftX, 232);
-  ctx.lineTo(leftX + textMaxW, 232);
-  ctx.stroke();
-
-  // Recipient & Sender
-  const cleanRecipient = options.destinatario.trim() || 'Alguien especial';
   const cleanSender = options.remitente.trim() || 'Con cariño';
+  const cleanRecipient = options.destinatario.trim() || 'Alguien especial';
   const cleanDedication =
     options.dedicatoria.trim() ||
     'Un ejemplar para leer con calma, ordenar la mente y volver a lo esencial.';
+  const cleanCode = (options.codigoRegalo || 'PCP-XXXX').trim().toUpperCase();
 
-  ctx.fillStyle = mutedText;
-  ctx.font = '500 16px Montserrat, system-ui, sans-serif';
-  ctx.fillText('Para', leftX, 276);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 
-  ctx.fillStyle = primaryText;
+  // Deep espresso ink with subtle warm light halo stays crisp across both left (mug shadow) and right (white cover)
+  ctx.fillStyle = '#1F1C18';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.55)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 1;
+
+  // "De:" value — aligned right next to baked-in "De:" label
   ctx.font = '600 28px Montserrat, system-ui, sans-serif';
-  ctx.fillText(cleanRecipient.slice(0, 32), leftX, 312);
+  ctx.fillText(fitSingleLineText(ctx, cleanSender, 550), 226, 399);
 
-  ctx.fillStyle = mutedText;
-  ctx.font = '500 16px Montserrat, system-ui, sans-serif';
-  ctx.fillText('De', leftX + 320, 276);
+  // "Para:" value — aligned right next to baked-in "Para:" label
+  ctx.font = '600 30px Montserrat, system-ui, sans-serif';
+  ctx.fillText(fitSingleLineText(ctx, cleanRecipient, 528), 248, 471);
 
-  ctx.fillStyle = primaryText;
-  ctx.font = '500 24px Montserrat, system-ui, sans-serif';
-  ctx.fillText(cleanSender.slice(0, 24), leftX + 320, 312);
-
-  // Dedication
-  ctx.fillStyle = isDark ? '#ECE8DF' : '#2F2D2A';
-  ctx.font = 'italic 400 21px Montserrat, system-ui, sans-serif';
-  const dedicationLines = wrapLines(ctx, `«${cleanDedication}»`, textMaxW, 3);
-  dedicationLines.forEach((line, idx) => {
-    ctx.fillText(line, leftX, 376 + idx * 32);
+  // "Mensaje" value — starts cleanly below baked-in "Mensaje" label inside frosted card
+  ctx.font = 'italic 500 27px Montserrat, system-ui, sans-serif';
+  ctx.fillStyle = '#1B1815';
+  const messageLines = wrapLines(ctx, `«${cleanDedication}»`, 590, 4);
+  messageLines.forEach((line, idx) => {
+    ctx.fillText(line, 174, 594 + idx * 41);
   });
 
-  // Bottom code & automatic redemption bar
-  ctx.strokeStyle = divider;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(leftX, 504);
-  ctx.lineTo(leftX + textMaxW, 504);
-  ctx.stroke();
-
-  ctx.fillStyle = mutedText;
-  ctx.font = '500 15px Montserrat, system-ui, sans-serif';
-  ctx.fillText('Código único de canje', leftX, 542);
-
-  ctx.fillStyle = accent;
-  ctx.font = '600 28px Montserrat, system-ui, sans-serif';
-  ctx.fillText(options.codigoRegalo || 'PCP-XXXX', leftX, 582);
-
-  ctx.fillStyle = mutedText;
-  ctx.font = '400 15px Montserrat, system-ui, sans-serif';
-  const redeemHintLines = wrapLines(
-    ctx,
-    'Canjealo en «Tengo una Gift Card» en la web y recibí tu PDF al instante.',
-    370,
-    3
-  );
-  redeemHintLines.forEach((line, idx) => {
-    ctx.fillText(line, leftX + 235, 550 + idx * 22);
-  });
+  // Unique redemption code centered inside the lower frosted pill
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#9E3B0E';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.78)';
+  ctx.shadowBlur = 8;
+  ctx.font = '700 45px Montserrat, system-ui, sans-serif';
+  ctx.fillText(cleanCode, 472, 888);
 
   return canvas.toDataURL('image/png');
 }
@@ -259,7 +169,7 @@ export async function generateGiftCardPngBase64(
   options: GiftCardPngOptions
 ): Promise<string | undefined> {
   try {
-    const dataUrl = await renderGiftCardPngDataUrl(options, 680);
+    const dataUrl = await renderGiftCardPngDataUrl(options, 560);
     return extractBase64FromPngDataUrl(dataUrl);
   } catch {
     return undefined;
@@ -267,7 +177,7 @@ export async function generateGiftCardPngBase64(
 }
 
 export async function downloadGiftCardPng(options: GiftCardPngOptions): Promise<boolean> {
-  const dataUrl = await renderGiftCardPngDataUrl(options, 1200);
+  const dataUrl = await renderGiftCardPngDataUrl(options, TEMPLATE_WIDTH);
   if (!dataUrl || typeof document === 'undefined') return false;
 
   const link = document.createElement('a');
